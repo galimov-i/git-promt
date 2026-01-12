@@ -40,12 +40,15 @@ class Storage:
         Returns:
             True если база была создана, False если уже существовала.
         """
-        db_file = Path(self.db_path)
-        if db_file.exists():
-            return False
-
         with self._get_connection() as conn:
             cursor = conn.cursor()
+            # Проверяем наличие таблиц
+            cursor.execute(
+                "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='prompts'"
+            )
+            if cursor.fetchone()[0] > 0:
+                return False
+
             # Таблица промптов (реестр имен)
             cursor.execute("""
                 CREATE TABLE prompts (
@@ -128,7 +131,7 @@ class Storage:
 
     def add_version(
         self, prompt_id: int, content: str, message: Optional[str] = None
-    ) -> int:
+    ) -> Tuple[int, bool]:
         """
         Добавляет новую версию промпта.
 
@@ -138,8 +141,23 @@ class Storage:
             message: Опциональное сообщение коммита.
 
         Returns:
-            Номер добавленной версии.
+            (version_num, created): Номер версии и флаг создания.
         """
+        # Проверяем, изменился ли контент с последней версии
+        with self._get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                """SELECT content, version_num 
+                   FROM versions 
+                   WHERE prompt_id = ? 
+                   ORDER BY version_num DESC 
+                   LIMIT 1""",
+                (prompt_id,)
+            )
+            row = cursor.fetchone()
+            if row and row[0] == content:
+                return row[1], False
+
         version_num = self.get_next_version_num(prompt_id)
         with self._get_connection() as conn:
             cursor = conn.cursor()
@@ -151,7 +169,7 @@ class Storage:
                 (prompt_id, version_num, content, message or "", now)
             )
             conn.commit()
-        return version_num
+        return version_num, True
 
     def get_log(self, slug: str) -> List[Tuple[int, str, str, str]]:
         """
@@ -290,18 +308,27 @@ class CLI:
         """Запускает обработку командной строки."""
         args = self.parser.parse_args()
 
-        if args.command == "init":
-            self._cmd_init()
-        elif args.command == "add":
-            self._cmd_add(args.slug, args.text, args.message)
-        elif args.command == "log":
-            self._cmd_log(args.slug)
-        elif args.command == "get":
-            self._cmd_get(args.slug, args.version)
-        elif args.command == "list":
-            self._cmd_list()
-        else:
-            self.parser.print_help()
+        try:
+            if args.command == "init":
+                self._cmd_init()
+            elif args.command == "add":
+                self._cmd_add(args.slug, args.text, args.message)
+            elif args.command == "log":
+                self._cmd_log(args.slug)
+            elif args.command == "get":
+                self._cmd_get(args.slug, args.version)
+            elif args.command == "list":
+                self._cmd_list()
+            else:
+                self.parser.print_help()
+        except sqlite3.OperationalError as e:
+            if "no such table" in str(e):
+                print(
+                    "Ошибка: База данных не инициализирована. Запустите 'pvc init'.",
+                    file=sys.stderr,
+                )
+                sys.exit(1)
+            raise e
 
     def _cmd_init(self) -> None:
         """Обработка команды init."""
@@ -312,11 +339,22 @@ class CLI:
 
     def _cmd_add(self, slug: str, text: str, message: Optional[str]) -> None:
         """Обработка команды add."""
+        if not slug.strip():
+            print("Ошибка: Slug не может быть пустым.", file=sys.stderr)
+            sys.exit(1)
+        if not text.strip():
+            print("Ошибка: Текст промпта не может быть пустым.", file=sys.stderr)
+            sys.exit(1)
+
         prompt_id = self.storage.get_prompt_id(slug)
         if prompt_id is None:
             prompt_id = self.storage.create_prompt(slug)
-        version_num = self.storage.add_version(prompt_id, text, message)
-        print(f"Промпт '{slug}' сохранен (версия {version_num}).")
+        version_num, created = self.storage.add_version(prompt_id, text, message)
+
+        if created:
+            print(f"Промпт '{slug}' сохранен (версия {version_num}).")
+        else:
+            print(f"Промпт '{slug}' не изменен (текущая версия {version_num}).")
 
     def _cmd_log(self, slug: str) -> None:
         """Обработка команды log."""
