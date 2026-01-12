@@ -5,33 +5,33 @@
 rm -f prompts.db
 
 echo "=== 1. Инициализация базы данных ==="
-python pvc.py init
+python3 pvc.py init
 
 echo -e "\n=== 2. Создание нового промпта ==="
-python pvc.py add "hello-world" "Привет, мир! Это первая версия промпта."
+python3 pvc.py add "hello-world" "Привет, мир! Это первая версия промпта."
 
 echo -e "\n=== 3. Обновление промпта с сообщением ==="
-python pvc.py add "hello-world" "Привет, мир! Это вторая версия с улучшенным текстом." -m "Улучшена формулировка"
+python3 pvc.py add "hello-world" "Привет, мир! Это вторая версия с улучшенным текстом." -m "Улучшена формулировка"
 
 echo -e "\n=== 4. Еще одно обновление с другим сообщением ==="
-python pvc.py add "hello-world" "Здравствуй, мир! Это третья версия с более формальным обращением." -m "Изменен стиль обращения"
+python3 pvc.py add "hello-world" "Здравствуй, мир! Это третья версия с более формальным обращением." -m "Изменен стиль обращения"
 
 echo -e "\n=== 5. Просмотр истории версий (log) ==="
-python pvc.py log "hello-world"
+python3 pvc.py log "hello-world"
 
 echo -e "\n=== 6. Получение последней версии ==="
 echo "Последняя версия:"
-python pvc.py get "hello-world"
+python3 pvc.py get "hello-world"
 
 echo -e "\n=== 7. Получение старой версии (версия 1) ==="
 echo "Версия 1:"
-python pvc.py get "hello-world" 1
+python3 pvc.py get "hello-world" 1
 
 echo -e "\n=== 8. Добавление второго промпта ==="
-python pvc.py add "test-prompt" "Это тестовый промпт для демонстрации."
+python3 pvc.py add "test-prompt" "Это тестовый промпт для демонстрации."
 
 echo -e "\n=== 9. Список всех промптов ==="
-python pvc.py list
+python3 pvc.py list
 
 echo -e "\n=== 10. Просмотр истории второго промпта ==="
-python pvc.py log "test-prompt"
+python3 pvc.py log "test-prompt"
